@@ -2,5 +2,6 @@
 lock-enabled=false
 
 [org.gnome.shell]
-enabled-extensions=['appindicatorsupport@rgcjonas.gmail.com']
-favorite-apps=['armada-return-to-gamemode.desktop', 'org.mozilla.firefox.desktop', 'org.gnome.Nautilus.desktop', 'io.github.kolunmi.Bazaar.desktop', 'org.gnome.Ptyxis.desktop', 'org.armada.Tools.desktop']
+# Log Out returns to Game Mode; GNOME hides it for a single local user.
+always-show-log-out=true
+favorite-apps=['org.mozilla.firefox.desktop', 'org.gnome.Nautilus.desktop', 'io.github.kolunmi.Bazaar.desktop', 'org.gnome.Ptyxis.desktop', 'org.armada.Tools.desktop']
