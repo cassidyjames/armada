@@ -12,8 +12,10 @@ ARG MANGOHUD_REF
 ARG GAMESCOPE_REF
 ARG GAMESCOPE_SESSION_REF
 ARG GAMESCOPE_SESSION_STEAM_REF
+# Unused by the GNOME image; packages/ stays identical to upstream so its published hashes resolve.
 ARG KWIN_REF
 ARG POWERDEVIL_REF
+ARG WHEEKBOARD_REF
 ARG PROTONTRICKS_REF
 ARG KERNEL_REF
 ARG INPUTPLUMBER_REF
@@ -39,7 +41,6 @@ ARG ARMADA_RGB_REF
 ARG ARMADA_SSC_REF
 ARG DTBLOADER_REF
 ARG UMTP_RESPONDER_REF
-ARG WHEEKBOARD_REF
 
 FROM ${STEAM_BOOTSTRAP_REF} AS steam-bootstrap
 
@@ -56,10 +57,6 @@ FROM ${GAMESCOPE_REF} AS gamescope
 FROM ${GAMESCOPE_SESSION_REF} AS gamescope-session
 
 FROM ${GAMESCOPE_SESSION_STEAM_REF} AS gamescope-session-steam
-
-FROM ${KWIN_REF} AS kwin
-
-FROM ${POWERDEVIL_REF} AS powerdevil
 
 FROM ${PROTONTRICKS_REF} AS protontricks
 
@@ -111,8 +108,6 @@ FROM ${DTBLOADER_REF} AS dtbloader
 
 FROM ${UMTP_RESPONDER_REF} AS umtp-responder
 
-FROM ${WHEEKBOARD_REF} AS wheekboard
-
 FROM docker.io/library/node:22-slim AS decky-build
 WORKDIR /build/armada-control
 COPY decky/armada-control/package.json decky/armada-control/package-lock.json ./
@@ -150,8 +145,6 @@ RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=bind,from=gamescope,source=/rpms,target=/packages/gamescope \
     --mount=type=bind,from=gamescope-session,source=/rpms,target=/packages/gamescope-session \
     --mount=type=bind,from=gamescope-session-steam,source=/rpms,target=/packages/gamescope-session-steam \
-    --mount=type=bind,from=kwin,source=/rpms,target=/packages/kwin \
-    --mount=type=bind,from=powerdevil,source=/rpms,target=/packages/powerdevil \
     --mount=type=bind,from=protontricks,source=/rpms,target=/packages/protontricks \
     --mount=type=bind,from=kernel,source=/kernel,target=/packages/kernel \
     --mount=type=bind,from=inputplumber,source=/rpms,target=/packages/inputplumber \
@@ -176,7 +169,6 @@ RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=bind,from=openabl-updater,source=/rpms,target=/packages/openabl-updater \
     --mount=type=bind,from=dtbloader,source=/rpms,target=/packages/dtbloader \
     --mount=type=bind,from=umtp-responder,source=/rpms,target=/packages/umtp-responder \
-    --mount=type=bind,from=wheekboard,source=/rpms,target=/packages/wheekboard \
     --mount=type=bind,from=decky-build,source=/build/armada-control/dist,target=/packages/decky-dist \
     --mount=type=bind,from=decky-build,source=/build/armada-store/dist,target=/packages/decky-store-dist \
     --mount=type=bind,from=decky-build,source=/build/armada-emulation/dist,target=/packages/decky-emulation-dist \

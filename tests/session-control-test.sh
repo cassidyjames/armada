@@ -18,7 +18,6 @@ boot_session() {
     PATH="$tmp/bin:$PATH" \
         ARMADA_STEAMOS_MANAGER_STATE="$state" \
         ARMADA_SDDM_CONF_DIR="$tmp/sddm" \
-        ARMADA_PLASMA_SESSION_LIB="$ROOT/system_files/usr/lib/armada/plasma-session-lib" \
         bash "$CONTROL" default-boot
     sed -n 's/^Session=//p' "$conf"
 }
@@ -30,12 +29,12 @@ expect() {
 }
 
 expect gamescope-session-steam.desktop "no steamos-manager state"
-printf '[session_manager]\ndefault_login_mode = "Game"\ndesktop_session = "armada-plasma.desktop"\n' >"$state"
+printf '[session_manager]\ndefault_login_mode = "Game"\ndesktop_session = "armada-gnome.desktop"\n' >"$state"
 expect gamescope-session-steam.desktop "game login mode"
+printf '[session_manager]\ndefault_login_mode = "Desktop"\ndesktop_session = "armada-gnome.desktop"\n' >"$state"
+expect armada-gnome.desktop "desktop login mode"
 printf '[session_manager]\ndefault_login_mode = "Desktop"\ndesktop_session = "armada-plasma.desktop"\n' >"$state"
-expect armada-plasma.desktop "desktop login mode"
-printf '[session_manager]\ndefault_login_mode = "Desktop"\ndesktop_session = "armada-plasma-mobile.desktop"\n' >"$state"
-expect armada-plasma-mobile.desktop "desktop login mode, mobile shell"
+expect armada-gnome.desktop "desktop login mode, stale Plasma session"
 
 : >"$tmp/sddm/zz-steamos-autologin.conf"
 boot_session >/dev/null

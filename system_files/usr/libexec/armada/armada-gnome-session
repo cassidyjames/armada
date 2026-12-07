@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+
+/usr/bin/systemctl --user stop graphical-session.target || true
+
+export XDG_SESSION_TYPE=wayland
+if [[ -x /usr/libexec/armada/device-env ]]; then
+    set -a
+    eval "$(/usr/libexec/armada/device-env)"
+    set +a
+fi
+
+exec "${ARMADA_GNOME_SESSION:-/usr/bin/gnome-session}"

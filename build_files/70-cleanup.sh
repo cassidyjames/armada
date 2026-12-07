@@ -73,7 +73,6 @@ for package in \
     mangohud \
     mesa-vulkan-drivers \
     NetworkManager \
-    powerdevil \
     protontricks \
     steamos-manager \
     umtp-responder; do
