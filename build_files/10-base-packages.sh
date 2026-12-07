@@ -127,7 +127,6 @@ gnome_pkgs=(
     gnome-keyring-pam
     gnome-backgrounds
     gnome-bluetooth
-    gnome-shell-extension-appindicator
     xdg-desktop-portal-gnome
     xdg-desktop-portal-gtk
     xdg-user-dirs-gtk
