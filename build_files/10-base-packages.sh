@@ -116,6 +116,10 @@ gnome_excludes=(
     # First-run apps
     gnome-initial-setup
     gnome-tour
+
+    # Terra's cardwire also provides switcheroo-control for gnome-shell, but
+    # gamescope-session launches Steam through it and fails without cardwired.
+    cardwire
 )
 
 gnome_pkgs=(
