@@ -55,14 +55,15 @@ EOF
 chmod 0755 /usr/libexec/armada/*
 chmod 0755 /usr/libexec/os-session-select
 
-sed -i '/const allPanels/,$d' /usr/share/plasma/layout-templates/org.kde.plasma.desktop.defaultPanel/contents/layout.js
-sed -i '$r /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/armada-pins.js' /usr/share/plasma/layout-templates/org.kde.plasma.desktop.defaultPanel/contents/layout.js
+glib-compile-schemas /usr/share/glib-2.0/schemas
 
 find /etc/NetworkManager/system-connections -name '*.nmconnection' -exec chmod 0600 {} + -exec chown root:root {} + 2>/dev/null || true
 
 systemctl disable getty@tty1.service || true
 systemctl disable sshd.service || true
 systemctl disable armada-mtp.service || true
+# gnome-shell requires gdm-libs, which only gdm provides; steamos-manager drives SDDM.
+systemctl disable gdm.service || true
 systemctl enable sddm.service
 systemctl enable armada-session-default.service
 systemctl enable seatd.service
@@ -138,6 +139,9 @@ systemctl mask systemd-backlight@.service
 # We ship the flathub repo by default, the fedora repo only contains a subset of
 # the same apps that are in flathub, so we mask it to avoid confusion and issues.
 systemctl mask flatpak-add-fedora-repos.service
+
+# File indexing costs battery on a handheld; Nautilus search still works without it.
+systemctl --global mask localsearch-3.service localsearch-control-3.service localsearch-writeback-3.service
 
 # No CEC hardware on any Armada device.
 systemctl --global mask steamos-manager-configure-cecd.service

@@ -21,8 +21,7 @@ SLEEP_MODE_LABELS = {
     "fake": "Fake",
 }
 DESKTOP_MODE_LABELS = {
-    "mobile": "Plasma Mobile",
-    "desktop": "Plasma Desktop"
+    "desktop": "GNOME"
 }
 
 
@@ -229,7 +228,7 @@ def set_desktop_mode(value: str) -> str:
     )
 
 def desktop_modes():
-    modes = ["desktop", "mobile"]
+    modes = ["desktop"]
     return [{"data": mode, "label": DESKTOP_MODE_LABELS[mode]} for mode in modes]
 
 def sleep_modes():

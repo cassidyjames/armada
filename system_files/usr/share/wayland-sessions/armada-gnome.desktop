@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Armada Desktop
+Comment=GNOME Desktop for Armada
+Exec=/usr/libexec/armada/armada-gnome-session
+TryExec=/usr/bin/gnome-session
+Type=Application
+DesktopNames=GNOME

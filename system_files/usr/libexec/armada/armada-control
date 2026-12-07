@@ -41,8 +41,7 @@ MEM_SLEEP_PATH = Path("/sys/power/mem_sleep")
 STEAMOSCTL = "/usr/bin/steamosctl"
 STEAMOS_MANAGER_STATE = Path("/var/home/armada/.config/steamos-manager/state.toml")
 DESKTOP_SESSION_FOR_MODE = {
-    "desktop": "armada-plasma.desktop",
-    "mobile": "armada-plasma-mobile.desktop",
+    "desktop": "armada-gnome.desktop",
 }
 BOTTOM_SCREEN_SERVICE = "armada-bottom-screen.service"
 GAME_MODE_SERVICE = "gamescope-session-plus@steam.service"

@@ -6,7 +6,7 @@
 #   pull TARGET        download TARGET, or refresh it, without booting it
 #   shell              interactive shell as armada (default)
 #   steam              up, then the image's gamescope-session-plus steam session
-#   desktop            up, then the image's Plasma session, as a nested KWin
+#   desktop            up, then the image's GNOME Shell in a devkit window
 #   gamescope [args]   up, then nested gamescope; "-- cmd" runs something in it
 #   run <cmd...>       run a command as armada
 #   sync               copy this checkout's system_files and Decky plugins
@@ -270,13 +270,8 @@ case "$cmd" in
         user_exec gamescope-session-plus steam ;;
     desktop)
         need_wayland
-        stop_units=(plasma-workspace.target graphical-session.target)
-        # Nested KWin otherwise opens at its 4:3 1024x768 default.
-        printf '[Service]\nExecStart=\nExecStart=/usr/bin/kwin_wayland_wrapper --xwayland --width %s --height %s\n' \
-            "${desktop_size%x*}" "${desktop_size#*x}" |
-            podman exec -i "${user_env[@]}" "$name" sh -c 'd=$XDG_RUNTIME_DIR/systemd/user/plasma-kwin_wayland.service.d &&
-                mkdir -p "$d" && cat > "$d/armada-dev-size.conf" && systemctl --user daemon-reload'
-        user_exec /usr/libexec/armada/armada-plasma-session standalone ;;
+        stop_units=(graphical-session.target)
+        user_exec dbus-run-session gnome-shell --devkit --wayland --virtual-monitor "${desktop_size}" ;;
     gamescope) need_wayland; user_exec gamescope -W "$w" -H "$h" -w "$w" -h "$h" "$@" ;;
     root)
         tty=()

@@ -126,62 +126,61 @@ fi
 
 stub_bin="$TEST_ROOT/bin"
 mkdir -p "$stub_bin"
-printf '%s\n' '#!/usr/bin/env bash' 'exit 0' > "$stub_bin/dbus-update-activation-environment"
 printf '%s\n' '#!/usr/bin/env bash' 'exit 0' > "$stub_bin/device-env"
 printf '%s\n' \
     '#!/usr/bin/env bash' \
-    'printf '\''%s\n'\'' "$*" >> "$KSCREEN_LOG"' \
-    'if [[ "$*" == *".rotation."* && "${KSCREEN_FAIL_ROTATION:-0}" == 1 ]]; then exit 1; fi' \
-    'exit 0' > "$stub_bin/kscreen-doctor"
-printf '%s\n' \
-    '#!/usr/bin/env bash' \
-    'printf '\''setup\n'\'' >> "$SETUP_LOG"' \
-    'exit "${SETUP_FAIL:-0}"' > "$stub_bin/setup-dual-screen"
+    '[[ "$1" == show ]] && exit 0' \
+    'printf '\''%s\n'\'' "$*" >> "$GDCTL_LOG"' \
+    'exit "${GDCTL_FAIL:-0}"' > "$stub_bin/gdctl"
 chmod +x "$stub_bin"/*
 
 run_bootstrap() {
-    local config_dir="$1"
+    local config_dir="$1" orientation="${2:-left}"
 
     env \
         XDG_SESSION_TYPE=wayland \
         XDG_CONFIG_HOME="$config_dir" \
         HOME="$TEST_ROOT/home" \
-        PATH="$stub_bin:/usr/bin:/bin" \
+        PATH="/usr/bin:/bin" \
         ARMADA_DEVICE_ENV="$stub_bin/device-env" \
-        ARMADA_SETUP_DUAL_SCREEN="$stub_bin/setup-dual-screen" \
-        ARMADA_DEVICE_ID=test-dual \
+        ARMADA_GDCTL="$stub_bin/gdctl" \
+        ARMADA_DEVICE_ID=test-handheld \
         ARMADA_PRIMARY_CONNECTOR=DSI-1 \
-        ARMADA_PANEL_ORIENTATION=left \
-        ARMADA_SECONDARY_CONNECTOR=DSI-2 \
+        ARMADA_PANEL_ORIENTATION="$orientation" \
+        ARMADA_SECONDARY_CONNECTOR= \
         ARMADA_PRIMARY_TOUCHSCREEN= \
         ARMADA_SECONDARY_TOUCHSCREEN= \
-        KSCREEN_LOG="$KSCREEN_LOG" \
-        SETUP_LOG="$SETUP_LOG" \
-        KSCREEN_FAIL_ROTATION="${KSCREEN_FAIL_ROTATION:-0}" \
+        GDCTL_LOG="$GDCTL_LOG" \
+        GDCTL_FAIL="${GDCTL_FAIL:-0}" \
         "$BOOTSTRAP"
 }
 
 e2e_config="$TEST_ROOT/e2e"
 e2e_state="$e2e_config/armada"
-KSCREEN_LOG="$TEST_ROOT/kscreen.log"
-SETUP_LOG="$TEST_ROOT/setup.log"
-: > "$KSCREEN_LOG"
-: > "$SETUP_LOG"
-KSCREEN_FAIL_ROTATION=1 run_bootstrap "$e2e_config"
-[[ ! -e "$e2e_state/desktop-rotation.done" ]]
-[[ -e "$e2e_state/desktop-scale.done" ]]
-[[ ! -e "$e2e_state/desktop-dual-screen.done" ]]
-[[ ! -s "$SETUP_LOG" ]]
+GDCTL_LOG="$TEST_ROOT/gdctl.log"
+: > "$GDCTL_LOG"
 
-KSCREEN_FAIL_ROTATION=0 run_bootstrap "$e2e_config"
-assert_file "$e2e_state/desktop-rotation.done" 'v1|test-dual|DSI-1|left'
-assert_file "$e2e_state/desktop-scale.done" 'v1|test-dual|DSI-1|1.5'
-assert_file "$e2e_state/desktop-dual-screen.done" 'v1|test-dual|DSI-1|DSI-2|||left|1.5'
-assert_eq "$(wc -l < "$SETUP_LOG")" 1 'dual setup count'
-kscreen_calls="$(wc -l < "$KSCREEN_LOG")"
+GDCTL_FAIL=1 run_bootstrap "$e2e_config"
+[[ ! -e "$e2e_state/desktop-rotation.done" ]]
+[[ ! -e "$e2e_state/desktop-scale.done" ]]
+
+GDCTL_FAIL=0 run_bootstrap "$e2e_config"
+assert_eq "$(tail -n 1 "$GDCTL_LOG")" \
+    'set --persistent --logical-monitor --primary --transform 90 --scale 1.5 --monitor DSI-1' \
+    'gdctl left arguments'
+assert_file "$e2e_state/desktop-rotation.done" 'v1|test-handheld|DSI-1|left'
+assert_file "$e2e_state/desktop-scale.done" 'v1|test-handheld|DSI-1|1.5'
+
+gdctl_calls="$(wc -l < "$GDCTL_LOG")"
 run_bootstrap "$e2e_config"
-assert_eq "$(wc -l < "$SETUP_LOG")" 1 'dual setup rerun count'
-assert_eq "$(wc -l < "$KSCREEN_LOG")" "$kscreen_calls" 'kscreen no-op rerun'
+assert_eq "$(wc -l < "$GDCTL_LOG")" "$gdctl_calls" 'gdctl no-op rerun'
+
+for case in normal:normal right:270 inverted:180; do
+    run_bootstrap "$TEST_ROOT/e2e-${case%%:*}" "${case%%:*}"
+    assert_eq "$(tail -n 1 "$GDCTL_LOG")" \
+        "set --persistent --logical-monitor --primary --transform ${case#*:} --scale 1.5 --monitor DSI-1" \
+        "gdctl ${case%%:*} arguments"
+done
 
 bash -n "$BOOTSTRAP" "$LIB"
 

@@ -51,14 +51,6 @@ pkgs=(
     # Replace Fedora styling with Armada styling
     /packages/armada-logos/*.rpm
 
-    # Patched KWin lets devices pin Plasma's virtual keyboard to a configured output.
-    /packages/kwin/kwin-[0-9]*.rpm
-    /packages/kwin/kwin-common-[0-9]*.rpm
-    /packages/kwin/kwin-libs-[0-9]*.rpm
-
-    # PowerDevil's KWin backend treats 0 as safe; reserve 5% for internal panels.
-    /packages/powerdevil/powerdevil-*.fc44.armada.*.rpm
-
     # scx_cosmos/scx_lavd for the Armada Control scheduler setting; without the
     # binaries armada-powerd reports the scheduler choice as unavailable.
     /packages/scx-scheds/scx-scheds-[0-9]*.rpm
@@ -104,14 +96,6 @@ pkgs=(
 wp_base=$(rpm -q --qf '%{VERSION}-%{RELEASE}' wireplumber)
 
 dnf5 -y install --setopt=install_weak_deps=False "${pkgs[@]}"
-
-# A stale rebuilt kwin/powerdevil downgrades part of Plasma and KWin fails to start.
-plasma_ver=$(rpm -q --qf '%{VERSION}' kglobalacceld)
-for pkg in kwin powerdevil; do
-    ver=$(rpm -q --qf '%{VERSION}' "$pkg")
-    [ "$ver" = "$plasma_ver" ] \
-        || { echo "ERROR: $pkg $ver does not match Plasma $plasma_ver; rebase packages/$pkg"; exit 1; }
-done
 
 # A stale rebuilt WirePlumber would replace a newer Fedora one.
 wp_ver=$(rpm -q --qf '%{VERSION}-%{RELEASE}' wireplumber)

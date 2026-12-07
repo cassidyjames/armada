@@ -8,38 +8,21 @@ set -euo pipefail
 STEAMOS_MANAGER_STATE=${ARMADA_STEAMOS_MANAGER_STATE:-/var/home/armada/.config/steamos-manager/state.toml}
 SDDM_CONF_DIR=${ARMADA_SDDM_CONF_DIR:-/etc/sddm.conf.d}
 
-logout_plasma() {
+logout_gnome() {
     local user=armada
     local uid=1000
     local bus="/run/user/${uid}/bus"
-    local qdbus=
+    local quit=${ARMADA_GNOME_SESSION_QUIT:-/usr/bin/gnome-session-quit}
 
-    [[ -S "${bus}" ]] || return 1
-
-    for candidate in qdbus-qt6 qdbus6 qdbus /usr/lib64/qt6/bin/qdbus; do
-        if command -v "${candidate}" >/dev/null 2>&1; then
-            qdbus=$(command -v "${candidate}")
-            break
-        elif [[ -x "${candidate}" ]]; then
-            qdbus="${candidate}"
-            break
-        fi
-    done
-
-    [[ -n "${qdbus}" ]] || return 1
+    [[ -S "${bus}" && -x "${quit}" ]] || return 1
 
     sudo -Eu "${user}" env \
         XDG_RUNTIME_DIR="/run/user/${uid}" \
         DBUS_SESSION_BUS_ADDRESS="unix:path=${bus}" \
-        "${qdbus}" org.kde.Shutdown /Shutdown org.kde.Shutdown.logout
+        "${quit}" --logout --no-prompt
 }
 
-source "${ARMADA_PLASMA_SESSION_LIB:-/usr/lib/armada/plasma-session-lib}"
-
-desktop_session=armada-plasma.desktop
-if [[ "$(armada_plasma_shell "${STEAMOS_MANAGER_STATE}")" == mobile ]]; then
-    desktop_session=armada-plasma-mobile.desktop
-fi
+desktop_session=armada-gnome.desktop
 
 case "${1:-}" in
     switch-desktop|default-desktop)   session=$desktop_session ;;
@@ -63,7 +46,7 @@ if [[ "${1}" == default-* ]]; then
     exit 0
 fi
 
-if [[ "${1}" == "switch-gamemode" ]] && logout_plasma; then
+if [[ "${1}" == "switch-gamemode" ]] && logout_gnome; then
     exit 0
 fi
 

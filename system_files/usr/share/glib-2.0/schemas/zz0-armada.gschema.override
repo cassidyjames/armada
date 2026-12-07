@@ -1,0 +1,6 @@
+[org.gnome.desktop.screensaver]
+lock-enabled=false
+
+[org.gnome.shell]
+enabled-extensions=['appindicatorsupport@rgcjonas.gmail.com']
+favorite-apps=['armada-return-to-gamemode.desktop', 'org.mozilla.firefox.desktop', 'org.gnome.Nautilus.desktop', 'io.github.kolunmi.Bazaar.desktop', 'org.gnome.Ptyxis.desktop', 'org.armada.Tools.desktop']

@@ -39,18 +39,23 @@
 > back up your data, and read the complete [installation guide](https://armadaos.dev/getting-started/flashing-to-an-sd-card/)
 > before proceeding.
 
+> [!NOTE]
+> This is an unofficial fork of [Armada](https://github.com/armada-os/armada)
+> that swaps KDE Plasma for GNOME in Desktop Mode, focused on the Retroid
+> Pocket 6. Report problems with the GNOME desktop here, not upstream.
+
 ## About Armada
 
 Armada is a gaming-focused Linux distribution built on
 [Fedora bootc](https://github.com/bootc-dev/bootc) with device support derived
 from [ROCKNIX](https://github.com/ROCKNIX). It combines a console-first Steam
-experience with a full KDE Plasma desktop while remaining an open, image-based
+experience with a full GNOME desktop while remaining an open, image-based
 operating system.
 
 Highlights include:
 
 - ARM64 Steam with FEX translation and Proton compatibility
-- Gaming Mode and a full KDE Plasma Desktop Mode
+- Gaming Mode and a full GNOME Desktop Mode
 - Over-the-air operating system updates
 - SD-card boot with optional internal-storage installation
 - Handheld-focused power, fan, controller, and calibration controls
@@ -93,13 +98,13 @@ published images for the rest.
 ### Testing changes in a container
 
 On an ARM64 Linux machine, userland changes can be tested without flashing a
-device: the image boots as a rootless Podman container, with Steam or Plasma
+device: the image boots as a rootless Podman container, with Steam or GNOME
 in a window.
 
 ```console
 $ just build        # Build the image from your checkout
 $ just run steam    # Boot it and start the Steam session
-$ just run desktop  # Or the Plasma desktop
+$ just run desktop  # Or the GNOME desktop
 $ just sync         # Copy system_files and Decky edits in, no rebuild
 ```
 

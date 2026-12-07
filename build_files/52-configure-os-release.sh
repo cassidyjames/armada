@@ -23,13 +23,15 @@ fi
 
 install -d -m 0755 /usr/lib /etc
 cat >"${os_release}" <<EOF
-NAME="Armada"
+NAME="Armada GNOME"
 VERSION="${armada_version}"
 ID=armada
 ID_LIKE="fedora"
 VERSION_ID="${base_version_id}"
+VARIANT="GNOME (unofficial)"
+VARIANT_ID=gnome
 BUILD_ID="${armada_version}"
-PRETTY_NAME="Armada ${armada_version}"
+PRETTY_NAME="Armada GNOME ${armada_version} (unofficial)"
 DEFAULT_HOSTNAME=armada
 LOGO=armada-logo
 ANSI_COLOR="1"
@@ -38,7 +40,7 @@ IMAGE_VERSION="${armada_version}"
 HOME_URL="https://armadaos.dev/"
 DOCUMENTATION_URL="https://armadaos.dev/"
 SUPPORT_URL="https://armadaos.dev/troubleshooting/frequently-asked-questions/"
-BUG_REPORT_URL="https://github.com/armada-os/armada/issues"
+BUG_REPORT_URL="https://github.com/cassidyjames/armada/issues"
 EOF
 chmod 0644 "${os_release}"
 

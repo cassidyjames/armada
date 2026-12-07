@@ -76,7 +76,7 @@ class ConfigLoadingTest(unittest.TestCase):
             "bottom_screen_status": {"supported": True, "brightness": 25, "active": False},
             "bottom_screen_enabled": True, "ssh_enabled": False, "mtp_enabled": False,
             "swipe_gestures_enabled": True, "desktop_mode": "desktop",
-            "desktop_modes": [{"data": "desktop", "label": "Plasma Desktop"}],
+            "desktop_modes": [{"data": "desktop", "label": "GNOME"}],
             "sleep_modes": [{"data": "fake", "label": "Fake"}],
             "gyro_state": {"supported": True, "enabled": True},
             "controller_type": "deck-uhid", "calibration_metadata": {"hasCalibration": False, "calibratedAt": None},

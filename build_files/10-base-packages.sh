@@ -101,63 +101,62 @@ dnf5 -y install --refresh --setopt=install_weak_deps=False "${pkgs[@]}"
 # Desktop
 #
 
-# KDE Plasma Desktop
-kde_excludes=(
-    # Login Manager - we use SDDM
-    plasma-login-manager
-    kcm-plasmalogin
-    kde-settings-plasmalogin
-
+# GNOME Desktop
+gnome_excludes=(
     # Software updates - handled by bootc in Steam
-    plasma-discover
-    plasma-discover-kns
-    plasma-discover-libs
-    plasma-discover-notifier
-    plasma-discover-offline-updates
-    plasma-discover-packagekit
-    plasma-pk-updates
-    PackageKit-command-not-found
+    gnome-software
+    PackageKit
     PackageKit-glib
 
-    # Hybrid-GPU managers - not currently useful
-    cardwire
-    switcheroo-control
-
-    # Power profile daemons - armada-powerd owns CPU governors and clocks
+    # Power policy - armada-powerd and steamos-manager own it
     power-profiles-daemon
     tuned
     tuned-ppd
 
-    # File indexers
-    localsearch
-    tinysparql
-    tracker
-    tracker-miners
-
-    # Plasma X11 session
-    plasma-x11
-    plasma-workspace-x11
-
-    # Wallpapers - can be reconsidered when heroic has a flatpak, its over double the wallpaper package size.
-    plasma-workspace-wallpapers
-
-    # Unwanted apps
-    akonadi-server-mysql
-    firewall-config
-    kcharselect
-    kde-partitionmanager
-    plasma-drkonqi
-    plasma-setup
-    plasma-welcome
-    plasma-welcome-fedora
+    # First-run apps
+    gnome-initial-setup
+    gnome-tour
 )
 
-dnf5 -y install "${kde_excludes[@]/#/--exclude=}" @kde-desktop
+gnome_pkgs=(
+    gnome-shell
+    gnome-session-wayland-session
+    gnome-settings-daemon
+    gnome-control-center
+    gnome-keyring
+    gnome-keyring-pam
+    gnome-backgrounds
+    gnome-bluetooth
+    gnome-shell-extension-appindicator
+    xdg-desktop-portal-gnome
+    xdg-desktop-portal-gtk
+    xdg-user-dirs-gtk
+    adwaita-icon-theme
+    adwaita-mono-fonts
+    adwaita-sans-fonts
+    glib-networking
+    gvfs
+    gvfs-mtp
+    gvfs-smb
+
+    # Core apps
+    gnome-system-monitor
+    gnome-text-editor
+    loupe
+    nautilus
+    ptyxis
+)
+
+dnf5 -y install --setopt=install_weak_deps=False \
+    "${gnome_excludes[@]/#/--exclude=}" "${gnome_pkgs[@]}"
 
 desktop_pkgs=(
     # Login Manager
     sddm
     seatd
+
+    # On-screen keyboard for the SDDM greeter when autologin fails
+    qt6-qtvirtualkeyboard
 
     # Session packages
     dbus-broker
@@ -166,23 +165,14 @@ desktop_pkgs=(
     xdg-terminal-exec
     xdg-user-dirs
 
-    # KDE extras
+    # Desktop extras
     gtk2
     gtk4
-    gwenview
-    kio-extras
     libadwaita
     libappindicator
     libdbusmenu-gtk3
-    qt6-qttools
-    qt6-qtvirtualkeyboard
     xorg-x11-server-Xwayland
     zenity
-
-    # KDE Mobile
-    plasma-mobile
-    plasma-settings
-    qmlkonsole
 
     # SMB
     libsmbclient
@@ -241,8 +231,7 @@ dnf5 -y install --setopt=install_weak_deps=False \
     --setopt=copr-ublue-os-packages.gpgcheck=0 \
     --setopt=copr-ublue-os-packages.repo_gpgcheck=0 \
     bazaar \
-    flatpak \
-    krunner-bazaar
+    flatpak
 
 mkdir -p /etc/flatpak/remotes.d
 curl --retry 3 -fsSL -o /etc/flatpak/remotes.d/flathub.flatpakrepo \
