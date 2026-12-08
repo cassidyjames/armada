@@ -42,6 +42,7 @@ jobs:
           set -euo pipefail
           owner="${{ github.repository_owner }}"
           repo="ghcr.io/${owner,,}/armada/pkg"
+          upstream_repo="ghcr.io/armada-os/armada/pkg"
           echo "${GH_TOKEN}" | skopeo login ghcr.io -u "${{ github.actor }}" --password-stdin
 
           matrix='[]'
@@ -62,6 +63,11 @@ jobs:
 
             if skopeo inspect --raw "docker://${ref}" >/dev/null 2>&1; then
               echo "::notice::${pkg} already built (${hash})"
+            elif [ "${repo}" != "${upstream_repo}" ] &&
+                 skopeo inspect --raw "docker://${upstream_repo}/${pkg}:${hash}" >/dev/null 2>&1; then
+              # Same hash means same inputs, so Armada's published build is reusable.
+              ref="${upstream_repo}/${pkg}:${hash}"
+              echo "::notice::${pkg} reused from Armada (${hash})"
             else
               echo "::notice::${pkg} needs building (${hash})"
               matrix="$(jq -c --arg p "${pkg}" --arg r "${runner}" --arg h "${hash}" \
