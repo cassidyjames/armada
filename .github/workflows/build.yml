@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - staging
+      - gnome-desktop
   workflow_dispatch:
 
 env:
@@ -252,6 +253,8 @@ jobs:
                 jq -s -e --arg identity "${ARMADA_CANONICAL_IMAGE}" \
                   'any(.. | objects; .critical?.identity?["docker-reference"]? == $identity)'
             fi
+          else
+            cosign verify --key system_files/etc/pki/containers/armada-gnome.pub "${IMAGE_REF}"
           fi
         env:
           HAVE_SIGNING_SECRET: ${{ secrets.SIGNING_SECRET != '' }}
