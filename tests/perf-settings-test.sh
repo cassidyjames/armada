@@ -809,6 +809,10 @@ pocket5 = run_device_env("Retroid Pocket 5")
 check("device-env SM8250 Proton defaults",
       pocket5.get("ARMADA_PROTON_DEFAULTS") ==
       "proton_11-arm64:proton-experimental-arm64")
+pocket6 = run_device_env("Retroid Pocket 6")
+check("device-env Retroid Pocket 6 controller targets",
+      pocket6.get("ARMADA_IP_TARGETS") ==
+      "deck-uhid\\,xbox-series\\,xb360\\,ds5\\,8bitdo-pro3")
 mangmi = run_device_env("MANGMI Air Y Pro")
 check("device-env MANGMI profile",
       mangmi.get("ARMADA_DEVICE_ID") == "mangmi-air-y-pro" and

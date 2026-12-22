@@ -1,0 +1,465 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cassidy James Blaede <c@ssidyjam.es>
+Date: Tue, 22 Dec 2026 14:24:42 -0700
+Subject: [PATCH] feat(target): add 8BitDo Pro 3 target device
+
+Handhelds with Nintendo-style face button labels have no matching target.
+Emulating an Xbox, DualSense, or Steam Deck controller makes games show
+prompts that do not match the labels printed on the device.
+
+The 8BitDo Pro 3 has Nintendo-style labels and, unlike the Switch Pro
+Controller, analog triggers and back paddles. SDL reads it with the same
+report layout as the Ultimate 2 Wireless, so add it as a second model of
+that target. The differences are:
+
+- The face button bits follow the labels, so A/B and X/Y are swapped by
+  position.
+- SDL enables sensors and rumble only after reading feature report 0x06.
+- SDL assumes a fixed report rate unless reports carry a timestamp, which
+  would scale gyro motion incorrectly.
+
+Unsupported feature report requests now get an error reply instead of
+blocking the caller until the kernel times out.
+
+Assisted-by: LLM
+---
+ .../rules.d/55-8bitdo-pro3-controller.rules   |   2 +
+ .../schema/composite_device_v1.json           |   6 +-
+ src/drivers/ultimate_2/mod.rs                 |   8 +
+ src/input/target/mod.rs                       |  20 +-
+ src/input/target/ultimate_2.rs                | 207 +++++++++++++++---
+ 5 files changed, 210 insertions(+), 33 deletions(-)
+ create mode 100644 rootfs/usr/lib/udev/rules.d/55-8bitdo-pro3-controller.rules
+
+diff --git a/rootfs/usr/lib/udev/rules.d/55-8bitdo-pro3-controller.rules b/rootfs/usr/lib/udev/rules.d/55-8bitdo-pro3-controller.rules
+new file mode 100644
+index 0000000..a3658e2
+--- /dev/null
++++ b/rootfs/usr/lib/udev/rules.d/55-8bitdo-pro3-controller.rules
+@@ -0,0 +1,2 @@
++# 8BitDo Pro 3 Controller (DInput mode)
++KERNEL=="hidraw*", KERNELS=="*2DC8:6009*", MODE="0660", TAG+="uaccess"
+diff --git a/rootfs/usr/share/inputplumber/schema/composite_device_v1.json b/rootfs/usr/share/inputplumber/schema/composite_device_v1.json
+index 231e1c8..702add7 100644
+--- a/rootfs/usr/share/inputplumber/schema/composite_device_v1.json
++++ b/rootfs/usr/share/inputplumber/schema/composite_device_v1.json
+@@ -51,7 +51,7 @@
+           "$ref": "#/definitions/Options"
+         },
+         "target_devices": {
+-          "description": "Target input device(s) to emulate by default. Can be one of ['mouse', 'keyboard', 'gamepad', 'xb360', 'xbox-elite', 'xbox-series', 'deck', 'ds5', 'ds5-edge', 'touchscreen', 'touchpad', '8bitdo-u2'].",
++          "description": "Target input device(s) to emulate by default. Can be one of ['mouse', 'keyboard', 'gamepad', 'xb360', 'xbox-elite', 'xbox-series', 'deck', 'ds5', 'ds5-edge', 'touchscreen', 'touchpad', '8bitdo-u2', '8bitdo-pro3'].",
+           "type": "array",
+           "items": {
+             "type": "string",
+@@ -67,7 +67,9 @@
+               "ds5",
+               "ds5-edge",
+               "touchpad",
+-              "touchscreen"
++              "touchscreen",
++              "8bitdo-u2",
++              "8bitdo-pro3"
+             ]
+           }
+         }
+diff --git a/src/drivers/ultimate_2/mod.rs b/src/drivers/ultimate_2/mod.rs
+index 26977cb..c0b6729 100644
+--- a/src/drivers/ultimate_2/mod.rs
++++ b/src/drivers/ultimate_2/mod.rs
+@@ -9,6 +9,9 @@ pub mod report_descriptor;
+ pub const VID: u16 = 0x2DC8;
+ pub const PID: u16 = 0x6012;
+ 
++// 8BitDo Pro 3 Controller (DInput mode)
++pub const PRO_3_PID: u16 = 0x6009;
++
+ // Axis ranges (0x00-0xFF, sticks centered at 0x7F)
+ pub const JOY_AXIS_MAX: f64 = 255.0;
+ pub const JOY_AXIS_MIN: f64 = 0.0;
+@@ -30,3 +33,8 @@ pub const ULTIMATE_2_GYRO_RAW_TO_RAD_S: f64 = 1.0 / ULTIMATE_2_RAD_S_TO_GYRO_RAW
+ 
+ pub const REPORT_ID_INPUT: u8 = 0x01;
+ pub const REPORT_ID_RUMBLE: u8 = 0x05;
++
++/// Feature report SDL reads from the Pro 3 to detect sensor and rumble support
++pub const REPORT_ID_SDL_FEATURES: u8 = 0x06;
++/// Set in byte 13 of the feature report when input reports carry timestamps
++pub const SENSOR_TIMESTAMP_ENABLE: u8 = 0xAA;
+diff --git a/src/input/target/mod.rs b/src/input/target/mod.rs
+index 5f04c15..312e1f2 100644
+--- a/src/input/target/mod.rs
++++ b/src/input/target/mod.rs
+@@ -65,7 +65,7 @@ use self::mouse::MouseDevice;
+ use self::steam_deck::SteamDeckDevice;
+ use self::touchpad::TouchpadDevice;
+ use self::touchscreen::TouchscreenDevice;
+-use self::ultimate_2::Ultimate2WirelessDevice;
++use self::ultimate_2::{EightBitDoModel, Ultimate2WirelessDevice};
+ 
+ /// Possible errors for a target device client
+ #[derive(Error, Debug)]
+@@ -204,6 +204,11 @@ impl TargetDeviceTypeId {
+                 name: "8BitDo Ultimate 2 Wireless Controller",
+                 device_class: TargetDeviceClass::Gamepad,
+             },
++            TargetDeviceTypeId {
++                id: "8bitdo-pro3",
++                name: "8BitDo Pro 3",
++                device_class: TargetDeviceClass::Gamepad,
++            },
+             TargetDeviceTypeId {
+                 id: "keyboard",
+                 name: "InputPlumber Keyboard",
+@@ -882,8 +887,12 @@ impl TargetDevice {
+                 let driver = TargetDriver::new_with_options(id, device, dbus, options);
+                 Ok(Self::HoripadSteam(driver))
+             }
+-            "8bitdo-u2" => {
+-                let device = Ultimate2WirelessDevice::new(persistent_id)?;
++            "8bitdo-u2" | "8bitdo-pro3" => {
++                let model = match id.as_str() {
++                    "8bitdo-pro3" => EightBitDoModel::Pro3,
++                    _ => EightBitDoModel::Ultimate2Wireless,
++                };
++                let device = Ultimate2WirelessDevice::new(model, persistent_id)?;
+                 let options = TargetDriverOptions {
+                     poll_rate: Duration::from_millis(1),
+                     buffer_size: 2048,
+@@ -955,7 +964,10 @@ impl TargetDevice {
+                 "ds5-edge-bt".try_into().unwrap(),
+             ],
+             TargetDevice::HoripadSteam(_) => vec!["hori-steam".try_into().unwrap()],
+-            TargetDevice::Ultimate2Wireless(_) => vec!["8bitdo-u2".try_into().unwrap()],
++            TargetDevice::Ultimate2Wireless(_) => vec![
++                "8bitdo-u2".try_into().unwrap(),
++                "8bitdo-pro3".try_into().unwrap(),
++            ],
+             TargetDevice::Keyboard(_) => vec!["keyboard".try_into().unwrap()],
+             TargetDevice::Mouse(_) => vec!["mouse".try_into().unwrap()],
+             TargetDevice::SteamDeck(_) => vec!["deck".try_into().unwrap()],
+diff --git a/src/input/target/ultimate_2.rs b/src/input/target/ultimate_2.rs
+index 27a7593..c765fe0 100644
+--- a/src/input/target/ultimate_2.rs
++++ b/src/input/target/ultimate_2.rs
+@@ -2,9 +2,18 @@
+ //! Steam identifies this device by VID=0x2DC8/PID=0x6012 and decodes the 34-byte HID input
+ //! report using fixed byte offsets from SDL_hidapi_8bitdo.c. Axis coordinate rotation and
+ //! IMU scale factors are also derived from that source.
++//!
++//! The 8BitDo Pro 3 (PID=0x6009) shares the same input and output reports, but its
++//! face button bits follow its Nintendo-style labels.
+ 
+ use core::option::Option::None;
+-use std::{cmp::Ordering, error::Error, fmt::Debug, fs::File, time::Duration};
++use std::{
++    cmp::Ordering,
++    error::Error,
++    fmt::Debug,
++    fs::File,
++    time::{Duration, Instant},
++};
+ 
+ use packed_struct::prelude::*;
+ use packed_struct::types::SizedInteger;
+@@ -14,7 +23,8 @@ use crate::{
+     drivers::ultimate_2::{
+         hid_report::{DPadDirection, PackedInputDataReport, PackedRumbleOutputReport},
+         report_descriptor::REPORT_DESCRIPTOR,
+-        JOY_AXIS_MAX, PID, REPORT_ID_RUMBLE, TRIGGER_AXIS_MAX, ULTIMATE_2_MPS2_TO_ACCEL_RAW,
++        JOY_AXIS_MAX, JOY_AXIS_MIN, PID, PRO_3_PID, REPORT_ID_RUMBLE, REPORT_ID_SDL_FEATURES,
++        SENSOR_TIMESTAMP_ENABLE, TRIGGER_AXIS_MAX, ULTIMATE_2_MPS2_TO_ACCEL_RAW,
+         ULTIMATE_2_RAD_S_TO_GYRO_RAW, VID,
+     },
+     input::{
+@@ -24,7 +34,7 @@ use crate::{
+             native::{NativeEvent, ScheduledNativeEvent},
+             value::{
+                 denormalize_accel_value_i16, denormalize_gyro_value_i16,
+-                denormalize_unsigned_value_u8, InputValue,
++                denormalize_signed_value_u8, denormalize_unsigned_value_u8, InputValue,
+             },
+         },
+         output_capability::OutputCapability,
+@@ -41,38 +51,120 @@ const MIN_CHORD_TIME: Duration = Duration::from_millis(80);
+ 
+ const ULTIMATE2_BASE_MAC: [u8; 3] = [0x02, 0x2d, 0xc8];
+ 
++/// 8BitDo controllers that share the Ultimate 2 report layout
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum EightBitDoModel {
++    Ultimate2Wireless,
++    Pro3,
++}
++
++impl EightBitDoModel {
++    fn name(&self) -> &'static str {
++        match self {
++            Self::Ultimate2Wireless => "8BitDo Ultimate 2 Wireless Controller",
++            Self::Pro3 => "8BitDo Pro 3",
++        }
++    }
++
++    fn product_id(&self) -> u16 {
++        match self {
++            Self::Ultimate2Wireless => PID,
++            Self::Pro3 => PRO_3_PID,
++        }
++    }
++
++    /// The button at the position of the one labeled "A"
++    fn a_button(&self) -> GamepadButton {
++        match self {
++            Self::Ultimate2Wireless => GamepadButton::South,
++            Self::Pro3 => GamepadButton::East,
++        }
++    }
++
++    /// Set the report bit for the given face button. The bits follow the labels
++    /// printed on the controller. [GamepadButton::North] is the Xbox X position
++    /// (left) and [GamepadButton::West] is the Xbox Y position (top).
++    fn set_face_button(
++        &self,
++        state: &mut PackedInputDataReport,
++        button: GamepadButton,
++        pressed: bool,
++    ) {
++        match (self, button) {
++            (Self::Ultimate2Wireless, GamepadButton::South) | (Self::Pro3, GamepadButton::East) => {
++                state.button_a = pressed
++            }
++            (Self::Ultimate2Wireless, GamepadButton::East) | (Self::Pro3, GamepadButton::South) => {
++                state.button_b = pressed
++            }
++            (Self::Ultimate2Wireless, GamepadButton::North) | (Self::Pro3, GamepadButton::West) => {
++                state.button_x = pressed
++            }
++            (Self::Ultimate2Wireless, GamepadButton::West) | (Self::Pro3, GamepadButton::North) => {
++                state.button_y = pressed
++            }
++            _ => (),
++        }
++    }
++}
++
++/// Convert a stick position from -1.0 - 1.0 into a report value centered at 0x7F
++fn stick_axis_value(value: f64) -> u8 {
++    denormalize_signed_value_u8(value, JOY_AXIS_MIN, JOY_AXIS_MAX)
++}
++
++/// Build the feature report SDL uses to enable the sensors and rumble of a Pro 3
++fn sdl_feature_report(mac_addr: &[u8; 6]) -> Vec<u8> {
++    let mut data = vec![0; 64];
++    data[0] = REPORT_ID_SDL_FEATURES;
++    data[5..11].copy_from_slice(mac_addr);
++    data[13] = SENSOR_TIMESTAMP_ENABLE;
++    data
++}
++
+ pub struct Ultimate2WirelessDevice {
+     device: UHIDDevice<File>,
++    model: EightBitDoModel,
++    mac_addr: [u8; 6],
++    created: Instant,
+     state: PackedInputDataReport,
+     queued_events: Vec<ScheduledNativeEvent>,
+ }
+ 
+ impl Ultimate2WirelessDevice {
+-    pub fn new(persistent_id: &str) -> Result<Self, Box<dyn Error>> {
++    pub fn new(model: EightBitDoModel, persistent_id: &str) -> Result<Self, Box<dyn Error>> {
+         let mac_addr = generate_mac(ULTIMATE2_BASE_MAC, persistent_id);
+         let uniq = format!(
+             "{:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}",
+             mac_addr[5], mac_addr[4], mac_addr[3], mac_addr[2], mac_addr[1], mac_addr[0],
+         );
+         let device = UHIDDevice::create(CreateParams {
+-            name: String::from("8BitDo Ultimate 2 Wireless Controller"),
++            name: model.name().to_string(),
+             phys: String::from(""),
+             uniq,
+             bus: Bus::USB,
+             vendor: VID as u32,
+-            product: PID as u32,
++            product: model.product_id() as u32,
+             version: 0x0100,
+             country: 0,
+             rd_data: REPORT_DESCRIPTOR.to_vec(),
+         })?;
+         Ok(Self {
+             device,
++            model,
++            mac_addr,
++            created: Instant::now(),
+             state: PackedInputDataReport::default(),
+             queued_events: Vec::new(),
+         })
+     }
+ 
+     fn write_state(&mut self) -> Result<(), Box<dyn Error>> {
++        // SDL assumes a fixed report rate for the Pro 3 unless reports are timestamped.
++        if self.model == EightBitDoModel::Pro3 {
++            let timestamp = self.created.elapsed().as_micros() as u32;
++            self.state.timestamp = Integer::from_primitive(timestamp);
++        }
+         let data = self.state.pack()?;
+         self.device
+             .write(&data)
+@@ -87,10 +179,13 @@ impl Ultimate2WirelessDevice {
+         match capability {
+             Capability::Gamepad(gamepad) => match gamepad {
+                 Gamepad::Button(button) => match button {
+-                    GamepadButton::South => self.state.button_a = event.pressed(),
+-                    GamepadButton::East => self.state.button_b = event.pressed(),
+-                    GamepadButton::North => self.state.button_x = event.pressed(),
+-                    GamepadButton::West => self.state.button_y = event.pressed(),
++                    GamepadButton::South
++                    | GamepadButton::East
++                    | GamepadButton::North
++                    | GamepadButton::West => {
++                        self.model
++                            .set_face_button(&mut self.state, button, event.pressed())
++                    }
+                     GamepadButton::Start => self.state.button_view = event.pressed(),
+                     GamepadButton::Select => self.state.button_menu = event.pressed(),
+                     GamepadButton::Guide => self.state.button_guide = event.pressed(),
+@@ -121,24 +216,20 @@ impl Ultimate2WirelessDevice {
+                     GamepadAxis::LeftStick => {
+                         if let InputValue::Vector2 { x, y } = value {
+                             if let Some(x) = x {
+-                                self.state.joystick_l_x =
+-                                    denormalize_unsigned_value_u8(x, JOY_AXIS_MAX);
++                                self.state.joystick_l_x = stick_axis_value(x);
+                             }
+                             if let Some(y) = y {
+-                                self.state.joystick_l_y =
+-                                    denormalize_unsigned_value_u8(y, JOY_AXIS_MAX);
++                                self.state.joystick_l_y = stick_axis_value(y);
+                             }
+                         }
+                     }
+                     GamepadAxis::RightStick => {
+                         if let InputValue::Vector2 { x, y } = value {
+                             if let Some(x) = x {
+-                                self.state.joystick_r_x =
+-                                    denormalize_unsigned_value_u8(x, JOY_AXIS_MAX);
++                                self.state.joystick_r_x = stick_axis_value(x);
+                             }
+                             if let Some(y) = y {
+-                                self.state.joystick_r_y =
+-                                    denormalize_unsigned_value_u8(y, JOY_AXIS_MAX);
++                                self.state.joystick_r_y = stick_axis_value(y);
+                             }
+                         }
+                     }
+@@ -286,23 +377,23 @@ impl TargetInputDevice for Ultimate2WirelessDevice {
+                 Capability::Gamepad(Gamepad::Button(GamepadButton::Guide)),
+                 event.get_value(),
+             );
+-            let south = NativeEvent::new(
+-                Capability::Gamepad(Gamepad::Button(GamepadButton::South)),
++            let a_button = NativeEvent::new(
++                Capability::Gamepad(Gamepad::Button(self.model.a_button())),
+                 event.get_value(),
+             );
+ 
+-            let (guide, south) = if pressed {
++            let (guide, a_button) = if pressed {
+                 let guide = ScheduledNativeEvent::new(guide, Duration::from_millis(0));
+-                let south = ScheduledNativeEvent::new(south, MIN_CHORD_TIME);
+-                (guide, south)
++                let a_button = ScheduledNativeEvent::new(a_button, MIN_CHORD_TIME);
++                (guide, a_button)
+             } else {
+                 let guide = ScheduledNativeEvent::new(guide, MIN_CHORD_TIME * 3);
+-                let south = ScheduledNativeEvent::new(south, MIN_CHORD_TIME * 2);
+-                (guide, south)
++                let a_button = ScheduledNativeEvent::new(a_button, MIN_CHORD_TIME * 2);
++                (guide, a_button)
+             };
+ 
+             self.queued_events.push(guide);
+-            self.queued_events.push(south);
++            self.queued_events.push(a_button);
+             return Ok(());
+         }
+ 
+@@ -442,7 +533,21 @@ impl TargetOutputDevice for Ultimate2WirelessDevice {
+                 })?;
+                 Ok(events)
+             }
+-            uhid_virt::OutputEvent::GetReport { .. } => Ok(vec![]),
++            uhid_virt::OutputEvent::GetReport {
++                id, report_number, ..
++            } => {
++                let (err, data) = match (self.model, report_number) {
++                    (EightBitDoModel::Pro3, REPORT_ID_SDL_FEATURES) => {
++                        (0, sdl_feature_report(&self.mac_addr))
++                    }
++                    _ => (1, vec![]),
++                };
++                if let Err(e) = self.device.write_get_report_reply(id, err, data) {
++                    log::warn!("Failed to write get report reply: {:?}", e);
++                    return Err(e.to_string().into());
++                }
++                Ok(vec![])
++            }
+             uhid_virt::OutputEvent::SetReport { id, .. } => {
+                 if let Err(e) = self.device.write_set_report_reply(id, 0) {
+                     log::warn!("Failed to write set report reply: {:?}", e);
+@@ -465,7 +570,55 @@ impl TargetOutputDevice for Ultimate2WirelessDevice {
+ impl Debug for Ultimate2WirelessDevice {
+     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+         f.debug_struct("Ultimate2WirelessDevice")
++            .field("model", &self.model)
+             .field("state", &self.state)
+             .finish()
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn face_byte(model: EightBitDoModel, button: GamepadButton) -> u8 {
++        let mut state = PackedInputDataReport::default();
++        model.set_face_button(&mut state, button, true);
++        state.pack().unwrap()[8]
++    }
++
++    #[test]
++    fn ultimate_2_face_buttons_use_xbox_labels() {
++        let model = EightBitDoModel::Ultimate2Wireless;
++        assert_eq!(face_byte(model, GamepadButton::South), 0x01);
++        assert_eq!(face_byte(model, GamepadButton::East), 0x02);
++        assert_eq!(face_byte(model, GamepadButton::North), 0x08);
++        assert_eq!(face_byte(model, GamepadButton::West), 0x10);
++    }
++
++    #[test]
++    fn pro_3_face_buttons_use_nintendo_labels() {
++        let model = EightBitDoModel::Pro3;
++        assert_eq!(face_byte(model, GamepadButton::East), 0x01);
++        assert_eq!(face_byte(model, GamepadButton::South), 0x02);
++        assert_eq!(face_byte(model, GamepadButton::West), 0x08);
++        assert_eq!(face_byte(model, GamepadButton::North), 0x10);
++    }
++
++    #[test]
++    fn sticks_are_centered_at_rest() {
++        let state = PackedInputDataReport::default();
++        assert_eq!(stick_axis_value(0.0), state.joystick_l_x);
++        assert_eq!(stick_axis_value(-1.0), 0x00);
++        assert_eq!(stick_axis_value(-0.5), 0x3F);
++        assert_eq!(stick_axis_value(0.5), 0xBF);
++        assert_eq!(stick_axis_value(1.0), 0xFF);
++    }
++
++    #[test]
++    fn sdl_feature_report_layout() {
++        let report = sdl_feature_report(&[1, 2, 3, 4, 5, 6]);
++        assert_eq!(report[0], 0x06);
++        assert_eq!(report[5..11], [1, 2, 3, 4, 5, 6]);
++        assert_eq!(report[13], 0xAA);
++    }
++}

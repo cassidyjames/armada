@@ -15,6 +15,7 @@ loader.exec_module(ct)
 
 assert ct.target_devices("deck-uhid") == ["deck-uhid", "keyboard", "mouse"]
 assert ct.target_devices("ds5") == ["ds5", "keyboard", "mouse"]
+assert ct.target_devices("8bitdo-pro3") == ["8bitdo-pro3", "keyboard", "mouse"]
 assert ct.target_devices("xbox-series") == ["xbox-series", "keyboard", "mouse", "touchpad"]
 assert ct.target_devices("xb360") == ["xb360", "keyboard", "mouse", "touchpad"]
 

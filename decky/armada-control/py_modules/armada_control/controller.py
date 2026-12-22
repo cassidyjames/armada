@@ -10,6 +10,7 @@ CONTROLLER_TYPES = {
     "xbox-series": "Xbox Series",
     "xb360": "Xbox 360",
     "ds5": "DualSense",
+    "8bitdo-pro3": "8BitDo Pro 3",
 }
 
 
